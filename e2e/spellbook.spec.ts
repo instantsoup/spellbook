@@ -134,6 +134,21 @@ test('library loads more spells as you scroll', async ({ page }) => {
   noErrors()
 })
 
+test('library still loads more after coming back from another tab', async ({ page }) => {
+  await createEvoker(page)
+  const rows = page.locator('li button[aria-expanded]')
+  const more = page.getByText('Loading more spells…')
+  // The spells are in memory by now, so they are ready before the character's own spells are.
+  for (const tab of ['Book', 'Today', 'Prepare']) {
+    await page.getByRole('link', { name: tab, exact: true }).click()
+    await page.getByRole('link', { name: 'Library' }).click()
+    await expect(more).toBeAttached()
+    const before = await rows.count()
+    await more.scrollIntoViewIfNeeded()
+    await expect.poll(() => rows.count()).toBeGreaterThan(before)
+  }
+})
+
 test('browsing without a character: every class list, no book tabs', async ({ page }) => {
   const noErrors = failOnErrors(page)
   await page.goto('./')

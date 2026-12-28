@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ordinal, SCHOOL_STYLE } from '../../components/schools'
 import { SpellRow } from '../../components/SpellCard'
@@ -55,8 +55,9 @@ export function LibraryPage({ character }: { character?: CharacterRecord }) {
   const [toast, setToast] = useState<string>()
   const [limit, setLimit] = useState(PAGE)
   // Rows are drawn a page at a time (drawing all ~2,400 makes every filter tap slow on a
-  // phone); more load as the end of the list scrolls near.
-  const moreRef = useRef<HTMLDivElement>(null)
+  // phone); more load as the end of the list scrolls near. The marker is state, not a ref, so
+  // the observer attaches whenever it appears, even if the spells were ready before `known`.
+  const [marker, setMarker] = useState<HTMLDivElement | null>(null)
 
   useEffect(() => writeLocal(STORAGE_KEY, JSON.stringify({ ...f, query: '', hidden: false })), [f])
   useEffect(() => {
@@ -84,14 +85,13 @@ export function LibraryPage({ character }: { character?: CharacterRecord }) {
 
   const hasMore = results.length > limit
   useEffect(() => {
-    const el = moreRef.current
-    if (!el || !hasMore) return
+    if (!marker) return
     const io = new IntersectionObserver((entries) => {
       if (entries.some((e) => e.isIntersecting)) setLimit((l) => l + PAGE * 2)
     }, { rootMargin: '800px 0px' })
-    io.observe(el)
+    io.observe(marker)
     return () => io.disconnect()
-  }, [hasMore, limit])
+  }, [marker, limit])
 
   if (loading || !known) return <Loading what="Opening the library" />
   if (error) return <Page title="Library"><Messages errors={[error]} /></Page>
@@ -323,7 +323,7 @@ export function LibraryPage({ character }: { character?: CharacterRecord }) {
         })}
       </ul>
       {hasMore && (
-        <div ref={moreRef} className="py-4 text-center text-sm text-ink/50" aria-live="polite">
+        <div ref={setMarker} className="py-4 text-center text-sm text-ink/50" aria-live="polite">
           Loading more spells…
         </div>
       )}
