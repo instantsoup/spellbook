@@ -121,7 +121,7 @@ export async function knownSpellsFor(characterId: string, d: SpellbookDB = db) {
  */
 export async function learnSpells(
   character: CharacterRecord,
-  items: { spell: Spell; req: LearnRequest; scrollCostGp?: number }[],
+  items: { spell: Spell; req: LearnRequest; scrollCostGp?: number; copyFeeGp?: number }[],
   d: SpellbookDB = db,
 ): Promise<{ ok: boolean; errors: string[]; added: KnownSpellRecord[] }> {
   return d.transaction('rw', d.knownSpells, d.books, async () => {
@@ -130,10 +130,11 @@ export async function learnSpells(
     const known = await knownSpellsFor(character.id, d)
     const errors: string[] = []
     const added: KnownSpellRecord[] = []
+    const adding = new Map(items.map((i) => [i.spell.id, i.spell.school]))
     for (const item of items) {
       // The stored book, not the caller's copy: its pages and Boccob's flag are what count.
       const book = books.find((b) => b.id === item.req.book?.id) ?? books[0]
-      const req = { ...item.req, book }
+      const req: LearnRequest = { ...item.req, book, schoolOf: (id) => adding.get(id) ?? item.req.schoolOf?.(id) }
       const result = canLearn(character, item.spell, [...known, ...added], req)
       if (!result.ok) {
         errors.push(...result.errors.map((e) => `${item.spell.name}: ${e}`))
@@ -191,6 +192,11 @@ export async function forgetSpell(knownSpellId: string, d: SpellbookDB = db) {
 /** Change what the scroll a spell was copied from cost. The scribing cost is fixed by the rules. */
 export async function setScrollCost(id: string, scrollCostGp: number, d: SpellbookDB = db) {
   await d.knownSpells.update(id, { scrollCostGp: Math.max(0, scrollCostGp) })
+}
+
+/** Change what another wizard charged to let a spell be copied. */
+export async function setCopyFee(id: string, copyFeeGp: number, d: SpellbookDB = db) {
+  await d.knownSpells.update(id, { copyFeeGp: Math.max(0, copyFeeGp) })
 }
 
 /** Book entries whose spell is from one of the given schools. */

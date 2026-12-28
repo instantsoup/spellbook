@@ -68,6 +68,8 @@ decisions that matter most.
 ## Rules decisions
 
 - Rules as written; no table-rule settings. Learning costs 100 gp × spell level (cantrips 100 gp).
+- Specialists: of the two free spells from each level after 1st, at least one must be from the
+  specialty school (PH p. 179); otherwise the second pick is blocked. Picks made before the rule stay.
 - Characters: wizard or cleric (`casterClass`, the `Character` type; the level is `classLevel`);
   custom casting score and DC modifier for classes like Tainted Scholar; prestige caster levels
   add to caster level (and, for wizards, free picks).
@@ -83,6 +85,8 @@ decisions that matter most.
   Copying your own spell to another book costs half. A spell that doesn't fit is blocked.
   Free picks are per character, not per book.
 - Scrolls: copying from a scroll records the scroll's price too (default DMG market price).
+- Another wizard's book: copying records their fee too (default 50 gp × spell level, PH p. 179),
+  on top of the scribing cost.
 - Corrupt (BoVD) and sanctified (BoED) spells: `special` field; on every prepared caster's list
   (wizard, cleric, druid; paladin/ranger up to 4th), shown as "Corrupt 3".
 - Alignment (optional): evil characters can't learn or prepare sanctified spells; for wizards,

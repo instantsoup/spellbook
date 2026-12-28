@@ -1,5 +1,5 @@
 // Gold spent on the spellbook: what each learned spell cost to scribe (100 gp x spell
-// level), plus the price of any scroll it was copied from.
+// level), plus the price of any scroll it was copied from or another wizard's copying fee.
 
 import { entryCost } from './books'
 import type { AcquisitionMethod, KnownSpell } from './types'
@@ -10,6 +10,8 @@ export interface LedgerSummary {
   scribing: number
   /** Scrolls bought to copy from. */
   scrolls: number
+  /** Paid to other wizards to copy from their books. */
+  fees: number
   byMethod: { method: AcquisitionMethod; count: number; gp: number }[]
   byLevel: { spellLevel: number; count: number; gp: number }[]
 }
@@ -29,20 +31,20 @@ export function ledgerSummary(known: KnownSpell[]): LedgerSummary {
   })
   const scribing = known.reduce((n, k) => n + k.costGp, 0)
   const scrolls = known.reduce((n, k) => n + (k.scrollCostGp ?? 0), 0)
-  return { total: scribing + scrolls, scribing, scrolls, byMethod, byLevel }
+  const fees = known.reduce((n, k) => n + (k.copyFeeGp ?? 0), 0)
+  return { total: scribing + scrolls + fees, scribing, scrolls, fees, byMethod, byLevel }
 }
 
 /** Every spell in the book as CSV, oldest first; free spells show 0 gp. Ties sort by spell level, then name. */
 export function ledgerCsv(
-  rows: { date: number; item: string; level: number; kind: string; book?: string; scribeGp: number; scrollGp?: number }[],
+  rows: { date: number; item: string; level: number; kind: string; book?: string; scribeGp: number; scrollGp?: number; feeGp?: number }[],
 ): string {
   const cell = (v: string | number) => {
     const s = String(v)
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
   }
-  const lines = [['Date', 'Spell', 'Spell level', 'Learned', 'Book', 'Scribing (gp)', 'Scroll (gp)', 'Total (gp)']]
+  const lines = [['Date', 'Spell', 'Spell level', 'Learned', 'Book', 'Scribing (gp)', 'Scroll (gp)', 'Copying fee (gp)', 'Total (gp)']]
   for (const r of [...rows].sort((a, b) => a.date - b.date || a.level - b.level || a.item.localeCompare(b.item))) {
-    const scroll = r.scrollGp ?? 0
     lines.push([
       new Date(r.date).toISOString().slice(0, 10),
       r.item,
@@ -50,8 +52,9 @@ export function ledgerCsv(
       r.kind,
       r.book ?? '',
       String(r.scribeGp),
-      r.scrollGp === undefined ? '' : String(scroll),
-      String(r.scribeGp + scroll),
+      String(r.scrollGp ?? ''),
+      String(r.feeGp ?? ''),
+      String(r.scribeGp + (r.scrollGp ?? 0) + (r.feeGp ?? 0)),
     ])
   }
   return lines.map((l) => l.map(cell).join(',')).join('\n') + '\n'

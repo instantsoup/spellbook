@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { gp, METHOD_LABEL } from '../../components/labels'
+import { extraCost, gp, METHOD_LABEL } from '../../components/labels'
 import { levelLabel } from '../../components/schools'
 import { Button, Card, Loading, Page, SectionTitle } from '../../components/ui'
 import type { CharacterRecord } from '../../data/db'
@@ -8,7 +8,7 @@ import { useSpells } from '../../data/spells'
 import { downloadText } from '../../data/storedSpells'
 import { entryCost, ledgerCsv, ledgerSummary } from '../../rules'
 
-/** What it has cost to add spells to the book: scribing (100 gp x spell level) plus any scroll copied from. */
+/** What it has cost to add spells to the book: scribing (100 gp x spell level) plus any scroll or copying fee. */
 export function LedgerPage({ character }: { character: CharacterRecord }) {
   const known = useKnownSpells(character.id)
   const books = useBooks(character.id)
@@ -32,9 +32,13 @@ export function LedgerPage({ character }: { character: CharacterRecord }) {
       item: byId.get(k.spellId)?.name ?? k.spellId,
       kind: METHOD_LABEL[k.method],
       gp: entryCost(k),
-      scribeGp: k.costGp,
-      scrollGp: k.scrollCostGp,
-      unrecordedScroll: k.method === 'scroll' && k.scrollCostGp === undefined,
+      extra: extraCost(k),
+      unrecorded:
+        k.method === 'scroll' && k.scrollCostGp === undefined
+          ? 'Scroll price'
+          : k.method === 'other-book' && k.copyFeeGp === undefined
+            ? 'Copying fee'
+            : undefined,
       level: k.spellLevel,
       book: several ? bookName(k.bookId) : undefined,
     }))
@@ -46,6 +50,7 @@ export function LedgerPage({ character }: { character: CharacterRecord }) {
     kind: k.method === 'levelup-free' && k.freePickLevel ? `Level ${k.freePickLevel} pick` : METHOD_LABEL[k.method],
     scribeGp: k.costGp,
     scrollGp: k.method === 'scroll' ? k.scrollCostGp : undefined,
+    feeGp: k.method === 'other-book' ? k.copyFeeGp : undefined,
     book: bookName(k.bookId),
   }))
   const shown = showAll ? rows : rows.slice(0, 25)
@@ -70,10 +75,11 @@ export function LedgerPage({ character }: { character: CharacterRecord }) {
                   <td className="pt-1 text-right">{known.length}</td>
                   <td className="pt-1 text-right">{gp(s.total)}</td>
                 </tr>
-                {s.scrolls > 0 && (
+                {s.scrolls + s.fees > 0 && (
                   <tr className="text-xs text-ink/60">
                     <td colSpan={3} className="pt-1 text-right">
-                      {gp(s.scribing)} scribing + {gp(s.scrolls)} on scrolls
+                      {gp(s.scribing)} scribing{s.scrolls > 0 ? ` + ${gp(s.scrolls)} on scrolls` : ''}
+                      {s.fees > 0 ? ` + ${gp(s.fees)} in copying fees` : ''}
                     </td>
                   </tr>
                 )}
@@ -145,12 +151,10 @@ export function LedgerPage({ character }: { character: CharacterRecord }) {
                 {new Date(r.date).toLocaleDateString()} · {levelLabel(r.level)} · {r.kind}
                 {r.book ? ` · ${r.book}` : ''}
               </p>
-              {r.scrollGp ? (
-                <p className="text-xs text-ink/60">
-                  {gp(r.scribeGp)} scribing + {gp(r.scrollGp)} scroll
-                </p>
-              ) : r.unrecordedScroll ? (
-                <p className="text-xs text-ink/60">Scroll price not recorded: edit the spell in your book to add it.</p>
+              {r.extra ? (
+                <p className="text-xs text-ink/60">{r.extra}</p>
+              ) : r.unrecorded ? (
+                <p className="text-xs text-ink/60">{r.unrecorded} not recorded: edit the spell in your book to add it.</p>
               ) : null}
             </div>
             <span className="shrink-0 font-display text-leather">{gp(r.gp)}</span>

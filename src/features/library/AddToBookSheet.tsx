@@ -7,7 +7,7 @@ import type { CharacterRecord, KnownSpellRecord } from '../../data/db'
 import { useBooks } from '../../data/hooks'
 import { loadSelectedBook, pickBook } from '../../data/selectedBook'
 import type { Spell } from '../../data/spell-schema'
-import { canLearn, freePickStatus, learnCost, scrollPrice, type AcquisitionMethod, type LearnRequest } from '../../rules'
+import { canLearn, copyFee, freePickStatus, learnCost, scrollPrice, type AcquisitionMethod, type LearnRequest, type SchoolOf } from '../../rules'
 
 type Choice = 'free' | Extract<AcquisitionMethod, 'scroll' | 'other-book' | 'copy'>
 
@@ -20,12 +20,14 @@ export function AddToBookSheet({
   character,
   spell,
   known,
+  schoolOf,
   onClose,
   onAdded,
 }: {
   character: CharacterRecord
   spell: Spell
   known: KnownSpellRecord[]
+  schoolOf: SchoolOf
   onClose: () => void
   onAdded: (message: string) => void
 }) {
@@ -33,40 +35,47 @@ export function AddToBookSheet({
   // keeping higher-level picks for higher-level spells.
   const freeOptions = useMemo(
     () =>
-      freePickStatus(character, known).filter(
+      freePickStatus(character, known, schoolOf).filter(
         (s) => s.remaining > 0 && (s.grantedAt === 1 ? spell.level === 1 : spell.level <= s.maxSpellLevel),
       ),
-    [character, known, spell.level],
+    [character, known, schoolOf, spell.level],
   )
   const canUseFree = spell.level > 0 && freeOptions.length > 0
+  // A specialist's last pick from a level may have to be from the specialty school.
+  const usable = freeOptions.find((s) => !s.onlySchool || s.onlySchool === spell.school)
   const books = useBooks(character.id) ?? []
   // Default to the book open on the Book page, but never one that already has this spell.
   const freeBooks = books.filter((b) => !known.some((k) => k.spellId === spell.id && k.bookId === b.id))
   const [bookId, setBookId] = useState<string>()
   const book = pickBook(freeBooks, bookId ?? loadSelectedBook(character.id))
   const inOtherBook = known.some((k) => k.spellId === spell.id)
-  const [choice, setChoice] = useState<Choice>(canUseFree ? 'free' : 'scroll')
-  const [freeLevel, setFreeLevel] = useState(freeOptions[0]?.grantedAt)
-  // What the scroll cost, as typed. Starts at the standard price; 0 for a scroll found as loot.
-  const [scrollGp, setScrollGp] = useState(String(scrollPrice(spell.level)))
+  const [choice, setChoice] = useState<Choice>(canUseFree && usable ? 'free' : 'scroll')
+  const [freeLevel, setFreeLevel] = useState((usable ?? freeOptions[0])?.grantedAt)
+  // What the scroll or the other wizard's fee cost, as typed. Each starts at the usual price;
+  // 0 for a scroll found as loot or a friendly trade.
+  const [prices, setPrices] = useState({ scroll: String(scrollPrice(spell.level)), 'other-book': String(copyFee(spell.level)) })
+  const priced = choice === 'scroll' || choice === 'other-book' ? choice : undefined
   const [busy, setBusy] = useState(false)
   const [saveErrors, setSaveErrors] = useState<string[]>([])
 
   const req: LearnRequest = {
-    ...(choice === 'free' ? { method: freeLevel === 1 ? 'starting-free' : 'levelup-free', freePickLevel: freeLevel } : { method: choice }),
+    ...(choice === 'free' ? { method: freeLevel === 1 ? 'starting-free' : 'levelup-free', freePickLevel: freeLevel, schoolOf } : { method: choice }),
     book,
   }
   const cost = learnCost(spell.level, req.method, book)
-  const scrollCost = Number(scrollGp)
-  const scrollValid = scrollGp.trim() !== '' && Number.isFinite(scrollCost) && scrollCost >= 0
-  const total = cost + (choice === 'scroll' && scrollValid ? scrollCost : 0)
+  const typed = priced ? prices[priced] : '0'
+  const price = Number(typed)
+  const priceValid = typed.trim() !== '' && Number.isFinite(price) && price >= 0
+  const total = cost + (priceValid ? price : 0)
   const result = canLearn(character, spell, known, req)
-  const scrollErrors = choice === 'scroll' && !scrollValid ? ['Enter what the scroll cost (0 if you found it).'] : []
+  const priceErrors = priceValid
+    ? []
+    : [priced === 'scroll' ? 'Enter what the scroll cost (0 if you found it).' : 'Enter the fee (0 if they let you copy for free).']
 
   const add = async () => {
     setBusy(true)
     const r = await learnSpells(character, [
-      { spell, req, ...(choice === 'scroll' ? { scrollCostGp: scrollCost } : {}) },
+      { spell, req, ...(priced === 'scroll' ? { scrollCostGp: price } : priced ? { copyFeeGp: price } : {}) },
     ])
     setBusy(false)
     if (!r.ok) return setSaveErrors(r.errors)
@@ -97,7 +106,7 @@ export function AddToBookSheet({
         <legend className="mb-2 text-sm font-semibold text-ink/80">How did you learn it?</legend>
         {inOtherBook && <Option checked={choice === 'copy'} onSelect={() => setChoice('copy')} label="Copy from your other book (half cost)" />}
         {canUseFree && (
-          <Option checked={choice === 'free'} onSelect={() => setChoice('free')} label="Free spell from leveling up">
+          <Option checked={choice === 'free'} onSelect={() => setChoice('free')} label={`Free spell from leveling up${usable ? '' : ` (${character.specialty} only)`}`}>
             {choice === 'free' && (
               <select
                 aria-label="Which level's free pick"
@@ -107,7 +116,7 @@ export function AddToBookSheet({
               >
                 {freeOptions.map((s) => (
                   <option key={s.grantedAt} value={s.grantedAt}>
-                    {s.grantedAt === 1 ? 'Starting spell (1st level)' : `Level ${s.grantedAt} pick`} · {s.remaining} left
+                    {s.grantedAt === 1 ? 'Starting spell (1st level)' : `Level ${s.grantedAt} pick`} · {s.remaining} left{s.onlySchool ? ` · ${s.onlySchool} only` : ''}
                   </option>
                 ))}
               </select>
@@ -128,22 +137,23 @@ export function AddToBookSheet({
           </span>
         </p>
       )}
-      {choice === 'scroll' && (
+      {priced && (
         <div className="mb-4">
-          <Field label="What the scroll cost (gp)">
+          <Field label={priced === 'scroll' ? 'What the scroll cost (gp)' : "The other wizard's fee (gp)"}>
             <input
               className={inputClass}
               type="number"
               inputMode="decimal"
               min={0}
               step="any"
-              value={scrollGp}
-              onChange={(e) => setScrollGp(e.target.value)}
+              value={prices[priced]}
+              onChange={(e) => setPrices({ ...prices, [priced]: e.target.value })}
             />
           </Field>
           <p className="mt-1 text-xs text-ink/60">
-            Standard price {scrollPrice(spell.level).toLocaleString()} gp (25 gp × spell level × caster level). Copying uses the scroll up. Enter 0 if
-            you found it.
+            {priced === 'scroll'
+              ? `Standard price ${scrollPrice(spell.level).toLocaleString()} gp (25 gp × spell level × caster level). Copying uses the scroll up. Enter 0 if you found it.`
+              : `Usually ${copyFee(spell.level).toLocaleString()} gp (50 gp × spell level). Some wizards charge more. Enter 0 if they let you copy for free.`}
           </p>
           <p className="mt-2 text-sm">
             <span className="font-semibold text-ink/80">Total: </span>
@@ -152,8 +162,8 @@ export function AddToBookSheet({
         </div>
       )}
       <div className="mt-4 space-y-3">
-        <Messages errors={[...result.errors, ...scrollErrors, ...saveErrors]} warnings={result.warnings} />
-        <Button className="w-full" disabled={!result.ok || scrollErrors.length > 0 || busy} onClick={add}>
+        <Messages errors={[...result.errors, ...priceErrors, ...saveErrors]} warnings={result.warnings} />
+        <Button className="w-full" disabled={!result.ok || priceErrors.length > 0 || busy} onClick={add}>
           Add to book{choice === 'free' ? ' · free' : ` · ${total.toLocaleString()} gp`}
         </Button>
       </div>

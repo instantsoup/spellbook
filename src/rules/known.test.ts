@@ -11,6 +11,7 @@ import {
   startingCantrips,
   scrollPrice,
   entryCost,
+  copyFee,
 } from '.'
 import type { KnownSpell } from './types'
 
@@ -89,6 +90,35 @@ describe('canLearn', () => {
     ]
     expect(canLearn(evoker5, S.haste, used, { method: 'levelup-free', freePickLevel: 5 }).ok).toBe(false)
   })
+  describe("a specialist's level-up picks", () => {
+    const schoolOf = (id: string) => Object.values(S).find((s) => s.id === id)?.school
+    const pick = (id: string, freePickLevel = 5) => k(id, 1, { method: 'levelup-free', freePickLevel })
+    const req = { method: 'levelup-free' as const, freePickLevel: 5, schoolOf }
+
+    it('needs one of the two from the specialty school (PH p. 179)', () => {
+      expect(canLearn(evoker5, S.haste, [], req).ok).toBe(true)
+      const r = canLearn(evoker5, S.haste, [pick('mage-armor')], req)
+      expect(r.errors).toEqual(['One of the two free spells from level 5 must be Evocation, your specialty.'])
+      expect(canLearn(evoker5, S.fireball, [pick('mage-armor')], req).ok).toBe(true)
+      expect(canLearn(evoker5, S.haste, [pick('magic-missile')], req).ok).toBe(true)
+      expect(canLearn(evoker5, S.fireball, [pick('magic-missile')], req).ok).toBe(true)
+    })
+    it('counts each level on its own, and only free picks', () => {
+      expect(canLearn(evoker5, S.haste, [pick('mage-armor', 4), k('identify', 1)], req).ok).toBe(true)
+    })
+    it('leaves starting picks, generalists and spells no longer in the app alone', () => {
+      const starting = ['identify', 'a', 'b', 'c', 'd', 'e'].map((id) => k(id, 1, { method: 'starting-free', freePickLevel: 1 }))
+      expect(canLearn(evoker5, S.mageArmor, starting, { method: 'starting-free', schoolOf: () => 'Divination' }).ok).toBe(true)
+      expect(canLearn({ ...evoker5, specialty: undefined, prohibited: [] }, S.haste, [pick('mage-armor')], req).ok).toBe(true)
+      expect(canLearn(evoker5, S.haste, [pick('gone')], req).ok).toBe(true)
+    })
+    it('reports the school still owed, and none once both picks are used', () => {
+      const at5 = (known: KnownSpell[]) => freePickStatus(evoker5, known, schoolOf).find((s) => s.grantedAt === 5)
+      expect(at5([])?.onlySchool).toBeUndefined()
+      expect(at5([pick('mage-armor')])).toMatchObject({ remaining: 1, onlySchool: 'Evocation' })
+      expect(at5([pick('mage-armor'), pick('identify')])?.onlySchool).toBeUndefined() // from before the rule
+    })
+  })
   it('warns when Int is too low to ever prepare the spell', () => {
     const lowInt = { ...evoker5, int: { base: 12, enhancement: 0, inherent: 0 } }
     const r = canLearn(lowInt, S.fireball, [], { method: 'scroll' })
@@ -120,6 +150,15 @@ describe('costs', () => {
   it('counts a scroll in what an entry cost', () => {
     expect(entryCost(k('a', 3, { costGp: 300 }))).toBe(300)
     expect(entryCost(k('a', 3, { method: 'scroll', costGp: 300, scrollCostGp: 375 }))).toBe(675)
+  })
+  it("adds another wizard's copying fee: usually 50 gp x spell level (PH p. 179)", () => {
+    expect([0, 1, 3, 9].map(copyFee)).toEqual([0, 50, 150, 450])
+    const paid = makeKnownSpell(S.fireball, { method: 'other-book' }, { copyFeeGp: 150 })
+    expect(paid).toMatchObject({ costGp: 300, copyFeeGp: 150 })
+    expect(entryCost(paid)).toBe(450)
+    expect(makeKnownSpell(S.fireball, { method: 'copy' }, { copyFeeGp: 150 })).not.toHaveProperty('copyFeeGp')
+    // A Boccob's blessed book saves the writing, not the fee.
+    expect(entryCost(makeKnownSpell(S.fireball, { method: 'other-book', book: { id: 'b', boccobs: true } }, { copyFeeGp: 150 }))).toBe(150)
   })
   it("gives a Boccob's blessed book 1000 pages", () => {
     expect(bookCapacity({})).toBe(100)

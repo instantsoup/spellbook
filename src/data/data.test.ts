@@ -107,6 +107,16 @@ describe('characters', () => {
     expect(good.errors[0]).toMatch(/No free picks left from level 3/)
   })
 
+  it("learnSpells holds a specialist to one specialty spell per level's two free picks", async () => {
+    const c = await createCharacter({ ...evoker5, name: 'E' }, d)
+    const req = { method: 'levelup-free' as const, freePickLevel: 5, schoolOf: (id: string) => allSpells.find((s) => s.id === id)?.school }
+    const both = await learnSpells(c, [{ spell: S.mageArmor, req }, { spell: S.haste, req }], d)
+    expect(both.errors).toEqual(['Haste: One of the two free spells from level 5 must be Evocation, your specialty.'])
+    expect((await learnSpells(c, [{ spell: S.mageArmor, req }], d)).ok).toBe(true)
+    expect((await learnSpells(c, [{ spell: S.haste, req }], d)).ok).toBe(false)
+    expect((await learnSpells(c, [{ spell: S.fireball, req }], d)).ok).toBe(true)
+  })
+
   it('deleting a character removes its spells and picks another active one', async () => {
     const a = await createCharacter({ ...evoker5, name: 'A' }, d)
     const b = await createCharacter({ ...evoker5, name: 'B' }, d)
@@ -163,6 +173,17 @@ describe('entry edits', () => {
     expect((await knownSpellsFor(c.id, d))[0]).toMatchObject({ costGp: 300, scrollCostGp: 0 })
     await setScrollCost(r.added[0].id, -5, d)
     expect((await knownSpellsFor(c.id, d))[0].scrollCostGp).toBe(0)
+  })
+})
+
+describe("another wizard's copying fee", () => {
+  it('is saved with the entry and can be changed', async () => {
+    const { setCopyFee } = await import('./characters')
+    const c = await createCharacter({ ...evoker5, name: 'E' }, d)
+    const r = await learnSpells(c, [{ spell: S.fireball, req: { method: 'other-book' }, copyFeeGp: 150 }], d)
+    expect(r.added[0]).toMatchObject({ costGp: 300, copyFeeGp: 150 })
+    await setCopyFee(r.added[0].id, 0, d)
+    expect((await knownSpellsFor(c.id, d))[0]).toMatchObject({ costGp: 300, copyFeeGp: 0 })
   })
 })
 

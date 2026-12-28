@@ -38,9 +38,15 @@ export function scrollPrice(spellLevel: number): number {
   return 25 * spellLevel * Math.max(1, spellLevel * 2 - 1)
 }
 
-/** Everything this book entry cost: scribing plus the scroll, if it came from one. */
+/**
+ * What another wizard usually charges to let you copy a spell: "the spell's level x 50 gp"
+ * (PH p. 179), so nothing for a cantrip. They may charge more, and friends often trade for free.
+ */
+export const copyFee = (spellLevel: number) => 50 * spellLevel
+
+/** Everything this book entry cost: scribing plus the scroll or the other wizard's fee. */
 export function entryCost(k: KnownSpell): number {
-  return k.costGp + (k.scrollCostGp ?? 0)
+  return k.costGp + (k.scrollCostGp ?? 0) + (k.copyFeeGp ?? 0)
 }
 
 /** How many pages a spellbook holds: 100, or 1000 for a Boccob's blessed book. */

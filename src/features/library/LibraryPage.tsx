@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ordinal, SCHOOL_STYLE } from '../../components/schools'
 import { SpellRow } from '../../components/SpellCard'
@@ -47,7 +47,7 @@ export function LibraryPage({ character }: { character?: CharacterRecord }) {
   // already know their whole list.
   const learns = !!rules?.spellbook
   const list: SpellList = rules ? rules.list : browseList
-  const { spells, alphabetical, loading, error } = useSpells(list)
+  const { spells, alphabetical, byId, loading, error } = useSpells(list)
   const [f, setF] = useState<LibraryFilters>(loadFilters)
   const [showMore, setShowMore] = useState(false)
   const [openId, setOpenId] = useState<string>()
@@ -76,6 +76,7 @@ export function LibraryPage({ character }: { character?: CharacterRecord }) {
     [spells, character],
   )
   const options = useMemo(() => filterOptions(available), [available])
+  const schoolOf = useCallback((id: string) => byId.get(id)?.school, [byId])
   const knownIds = useMemo(() => new Set((known ?? []).map((k) => k.spellId)), [known])
   const hiddenIds = useMemo(() => new Set(character?.hiddenSpells ?? []), [character?.hiddenSpells])
   const results = useMemo(
@@ -101,12 +102,16 @@ export function LibraryPage({ character }: { character?: CharacterRecord }) {
     setLimit(PAGE)
   }
   const castable = character ? maxSpellLevel(casterLevel(character)) : 9
-  const picks = character && learns ? freePickStatus(character, known).filter((s) => s.remaining > 0) : []
+  const picks = character && learns ? freePickStatus(character, known, schoolOf).filter((s) => s.remaining > 0) : []
   const freeLeft = picks.reduce((n, s) => n + s.remaining, 0)
-  // Group picks by the highest spell level they can take.
-  const byMax = [...picks.reduce((m, p) => m.set(p.maxSpellLevel, (m.get(p.maxSpellLevel) ?? 0) + p.remaining), new Map<number, number>())].sort(
-    (a, b) => a[0] - b[0],
-  )
+  // Group picks by the highest spell level they can take, and by school when one is owed.
+  const groups = new Map<string, { max: number; school?: School; count: number }>()
+  for (const p of picks) {
+    const key = `${p.maxSpellLevel} ${p.onlySchool ?? ''}`
+    groups.set(key, { max: p.maxSpellLevel, school: p.onlySchool, count: (groups.get(key)?.count ?? 0) + p.remaining })
+  }
+  const byMax = [...groups].sort(([, a], [, b]) => a.max - b.max)
+  const specialtyRule = !!character?.specialty && picks.some((p) => p.grantedAt > 1)
   // Hiding a spell is for this character only; the Hidden filter shows them to unhide.
   const hideButton = (s: Spell) =>
     character && (
@@ -162,12 +167,17 @@ export function LibraryPage({ character }: { character?: CharacterRecord }) {
             <span className="font-semibold text-rubric">{freeLeft} free spell{freeLeft === 1 ? '' : 's'}</span> to choose. Tap + on a spell to use one.
           </p>
           <ul className="mt-2 flex flex-wrap gap-1.5 text-xs">
-            {byMax.map(([max, count]) => (
-              <li key={max} className="rounded-full bg-parchment-dark px-2.5 py-1">
-                {count} × up to {ordinal(max)}-level
+            {byMax.map(([key, { max, school, count }]) => (
+              <li key={key} className="rounded-full bg-parchment-dark px-2.5 py-1">
+                {count} × up to {ordinal(max)}-level{school ? `, ${school} only` : ''}
               </li>
             ))}
           </ul>
+          {specialtyRule && (
+            <p className="mt-2 text-xs text-ink/60">
+              Of the two from each level after 1st, at least one must be {character.specialty}.
+            </p>
+          )}
         </Card>
       )}
 
@@ -334,6 +344,7 @@ export function LibraryPage({ character }: { character?: CharacterRecord }) {
           character={character}
           spell={adding}
           known={known}
+          schoolOf={schoolOf}
           onClose={() => setAdding(undefined)}
           onAdded={(msg) => {
             setAdding(undefined)

@@ -5,8 +5,9 @@ import type { Spell } from '../data/spell-schema'
 import { alignmentBar, alignmentNotes } from './alignment'
 import { learnCost, pagesFor, pagesLeft, type Spellbook } from './books'
 import { casterLevel, castingScoreName, isProhibited, meetsCastingMinimum } from './character'
+import { classRules } from './classes'
 import { maxSpellLevel, minIntForSpellLevel } from './tables'
-import { check, type AcquisitionMethod, type KnownSpell, type RuleCheck, type Character } from './types'
+import { check, type AcquisitionMethod, type KnownSpell, type RuleCheck, type Character, type School } from './types'
 
 /**
  * Free picks granted at each caster level: 3 + Int mod (at 1st) at level 1, then 2 per level.
@@ -27,18 +28,34 @@ export interface FreePickStatus {
   remaining: number
   /** Highest spell level a pick from this caster level may take. */
   maxSpellLevel: number
+  /** Set when what's left must be from the specialty school (the other pick went to another school). */
+  onlySchool?: School
 }
 
-/** Free picks per granting level, counting starting-free and levelup-free spells. */
-export function freePickStatus(c: Character, known: KnownSpell[]): FreePickStatus[] {
+/** The school of a spell in the book; undefined if the spell is no longer in the app. */
+export type SchoolOf = (spellId: string) => School | undefined
+
+/**
+ * Free picks per granting level, counting starting-free and levelup-free spells.
+ *
+ * A specialist's level-up picks: "one of the two free spells must be from her specialty school"
+ * (PH p. 179). Starting picks have no such rule (PH p. 57). Book entries don't hold a school, so
+ * this needs `schoolOf`; a spell whose school is unknown never counts against the wizard.
+ */
+export function freePickStatus(c: Character, known: KnownSpell[], schoolOf?: SchoolOf): FreePickStatus[] {
+  const specialty = classRules(c).specialty ? c.specialty : undefined
   const used = new Map<number, number>()
+  const offSpecialty = new Map<number, number>()
   for (const k of known) {
     if ((k.method === 'starting-free' || k.method === 'levelup-free') && k.freePickLevel) {
       used.set(k.freePickLevel, (used.get(k.freePickLevel) ?? 0) + 1)
+      const school = schoolOf?.(k.spellId)
+      if (school && school !== specialty) offSpecialty.set(k.freePickLevel, (offSpecialty.get(k.freePickLevel) ?? 0) + 1)
     }
   }
   return [...freePicksGranted(c)].map(([grantedAt, granted]) => {
     const u = used.get(grantedAt) ?? 0
+    const owed = specialty && grantedAt > 1 && u < granted && (offSpecialty.get(grantedAt) ?? 0) >= granted - 1
     return {
       grantedAt,
       granted,
@@ -46,6 +63,7 @@ export function freePickStatus(c: Character, known: KnownSpell[]): FreePickStatu
       remaining: Math.max(0, granted - u),
       // Starting picks must be 1st level; level-up picks any level castable at that level.
       maxSpellLevel: grantedAt === 1 ? 1 : maxSpellLevel(grantedAt),
+      ...(owed ? { onlySchool: specialty } : {}),
     }
   })
 }
@@ -62,6 +80,8 @@ export interface LearnRequest {
   method: AcquisitionMethod
   /** Required for free picks: which caster level's pick this uses. */
   freePickLevel?: number
+  /** Required for a specialist's level-up picks: the schools of the spells already picked. */
+  schoolOf?: SchoolOf
   /**
    * The spellbook to write it in: the spell must fit in its pages, and a Boccob's costs
    * nothing. Without one, entries count as one book (no page check).
@@ -99,12 +119,15 @@ export function canLearn(c: Character, spell: Spell, known: KnownSpell[], req: L
         break
       }
       if (req.method === 'levelup-free' && lvl < 2) errors.push('Level-up picks start at level 2.')
-      const status = freePickStatus(c, known).find((s) => s.grantedAt === lvl)
+      const status = freePickStatus(c, known, req.schoolOf).find((s) => s.grantedAt === lvl)
       if (!status) {
         errors.push(`You haven't reached caster level ${lvl}.`)
         break
       }
       if (status.remaining <= 0) errors.push(`No free picks left from level ${lvl}.`)
+      else if (status.onlySchool && spell.school !== status.onlySchool) {
+        errors.push(`One of the two free spells from level ${lvl} must be ${status.onlySchool}, your specialty.`)
+      }
       if (lvl === 1 && spell.level !== 1) errors.push('Starting free spells must be 1st level.')
       else if (spell.level > status.maxSpellLevel) {
         errors.push(`A free pick from level ${lvl} can be at most spell level ${status.maxSpellLevel}.`)
@@ -129,7 +152,7 @@ export function canLearn(c: Character, spell: Spell, known: KnownSpell[], req: L
 export function makeKnownSpell(
   spell: Spell,
   req: LearnRequest,
-  extra?: { scrollCostGp?: number },
+  extra?: { scrollCostGp?: number; copyFeeGp?: number },
 ): KnownSpell {
   const freePickLevel = req.method === 'starting-free' ? 1 : req.method === 'levelup-free' ? req.freePickLevel : undefined
   return {
@@ -140,5 +163,6 @@ export function makeKnownSpell(
     ...(req.book ? { bookId: req.book.id } : {}),
     costGp: learnCost(spell.level, req.method, req.book),
     ...(req.method === 'scroll' && extra?.scrollCostGp !== undefined ? { scrollCostGp: Math.max(0, extra.scrollCostGp) } : {}),
+    ...(req.method === 'other-book' && extra?.copyFeeGp !== undefined ? { copyFeeGp: Math.max(0, extra.copyFeeGp) } : {}),
   }
 }

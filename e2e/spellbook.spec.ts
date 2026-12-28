@@ -56,6 +56,24 @@ test('library: free pick, paid spell, prohibited and above-level spells, fixed c
   noErrors()
 })
 
+test("a specialist's second free spell from a level must be from the specialty", async ({ page }) => {
+  await createEvoker(page)
+  await learn(page, 'Haste') // level-5 free pick
+  await expect(page.getByText('1 × up to 3rd-level, Evocation only')).toBeVisible()
+
+  // another school: the free pick is offered but blocked, with the reason
+  await page.getByPlaceholder('Search names and text').fill('Fly')
+  await page.getByRole('button', { name: 'Add Fly', exact: true }).click()
+  await expect(page.getByLabel('From a scroll')).toBeChecked()
+  await page.getByLabel('Free spell from leveling up (Evocation only)').check()
+  await expect(page.getByText('One of the two free spells from level 5 must be Evocation, your specialty.')).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Add to book/ })).toBeDisabled()
+  await page.keyboard.press('Escape')
+
+  await learn(page, 'Fireball')
+  await expect(page.getByText('up to 3rd-level')).toHaveCount(0)
+})
+
 test('prepare, cast with undo, rest', async ({ page }) => {
   const noErrors = failOnErrors(page)
   await createEvoker(page)
@@ -100,10 +118,11 @@ test('ledger totals and backup round trip', async ({ page }) => {
   await learn(page, 'Web', "From another wizard's book")
   await page.getByRole('link', { name: 'Book' }).click()
   await page.getByRole('link', { name: /gp spent/ }).click()
-  // Haste: 300 gp to scribe + 375 gp standard scroll price; Web: 200 gp
-  await expect(page.locator('header')).toContainText('875 gp spent on the spellbook')
-  await expect(page.getByText('500 gp scribing + 375 gp on scrolls')).toBeVisible()
+  // Haste: 300 gp to scribe + 375 gp standard scroll price; Web: 200 gp + 100 gp fee
+  await expect(page.locator('header')).toContainText('975 gp spent on the spellbook')
+  await expect(page.getByText('500 gp scribing + 375 gp on scrolls + 100 gp in copying fees')).toBeVisible()
   await expect(page.getByText('300 gp scribing + 375 gp scroll')).toBeVisible()
+  await expect(page.getByText('200 gp scribing + 100 gp fee')).toBeVisible()
   await expect(page.getByText('Add an expense')).toHaveCount(0)
 
   await page.getByRole('link', { name: 'More' }).click()
@@ -119,6 +138,14 @@ test('ledger totals and backup round trip', async ({ page }) => {
   await expect(page.getByText('Backup restored.')).toBeVisible()
   await page.getByRole('link', { name: 'Book' }).click()
   await expect(page.locator('header')).toContainText('Mialee')
+  await expect(page.locator('header')).toContainText('975 gp spent')
+
+  // the fee can be changed later: this one was a friendly trade
+  await page.getByRole('button', { name: /^Web/ }).click()
+  await page.getByRole('button', { name: 'Edit' }).first().click()
+  await expect(page.getByLabel("The other wizard's fee (gp)")).toHaveValue('100')
+  await page.getByLabel("The other wizard's fee (gp)").fill('0')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.locator('header')).toContainText('875 gp spent')
   noErrors()
 })

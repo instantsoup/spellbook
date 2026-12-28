@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { gp, METHOD_LABEL } from '../../components/labels'
 import { Sheet } from '../../components/Sheet'
 import { Button, Field, inputClass, Messages } from '../../components/ui'
-import { forgetSpell, learnSpells, setScrollCost } from '../../data/characters'
+import { forgetSpell, learnSpells, setCopyFee, setScrollCost } from '../../data/characters'
 import type { BookRecord, CharacterRecord, KnownSpellRecord } from '../../data/db'
 import type { Spell } from '../../data/spell-schema'
-import { canLearn, entryCost, FREE_METHODS, learnCost, scrollPrice } from '../../rules'
+import { canLearn, copyFee, entryCost, FREE_METHODS, learnCost, scrollPrice } from '../../rules'
 
-/** A spell already in the book: what the scroll cost, copy it to another book, or remove it. */
+/** A spell already in the book: what the scroll or copying fee cost, copy it to another book, or remove it. */
 export function EditEntrySheet({
   character,
   entry,
@@ -27,10 +27,11 @@ export function EditEntrySheet({
 }) {
   const free = FREE_METHODS.includes(entry.method)
   const fromScroll = entry.method === 'scroll'
-  // Entries copied before scroll prices were recorded start blank.
-  const [scrollGp, setScrollGp] = useState(entry.scrollCostGp === undefined ? '' : String(entry.scrollCostGp))
-  const scrollCost = Number(scrollGp)
-  const scrollValid = scrollGp.trim() === '' || (Number.isFinite(scrollCost) && scrollCost >= 0)
+  const priced = fromScroll || entry.method === 'other-book'
+  // Entries copied before scroll prices or fees were recorded start blank.
+  const [typed, setTyped] = useState(String((fromScroll ? entry.scrollCostGp : entry.copyFeeGp) ?? ''))
+  const price = Number(typed)
+  const priceValid = typed.trim() === '' || (Number.isFinite(price) && price >= 0)
   const bookName = books.find((b) => b.id === entry.bookId)?.name
   // Books this spell isn't written in yet, to copy it into.
   const targets = books.filter((b) => !known.some((k) => k.spellId === entry.spellId && k.bookId === b.id))
@@ -46,30 +47,34 @@ export function EditEntrySheet({
       <p className="-mt-2 mb-4 text-sm text-ink/70">
         {METHOD_LABEL[entry.method]}
         {entry.method === 'levelup-free' && entry.freePickLevel ? ` (level ${entry.freePickLevel})` : ''} ·{' '}
-        {free ? 'free' : fromScroll ? `${gp(entry.costGp)} to scribe` : gp(entry.costGp)} · added {new Date(entry.addedAt).toLocaleDateString()}
+        {free ? 'free' : priced ? `${gp(entry.costGp)} to scribe` : gp(entry.costGp)} · added {new Date(entry.addedAt).toLocaleDateString()}
         {books.length > 1 && bookName ? ` · in ${bookName}` : ''}
       </p>
-      {fromScroll && (
+      {priced && (
         <div className="mb-4">
-          <Field label="What the scroll cost (gp)">
+          <Field label={fromScroll ? 'What the scroll cost (gp)' : "The other wizard's fee (gp)"}>
             <input
               className={inputClass}
               type="number"
               inputMode="decimal"
               min={0}
               step="any"
-              value={scrollGp}
+              value={typed}
               placeholder="Not recorded"
-              onChange={(e) => setScrollGp(e.target.value)}
+              onChange={(e) => setTyped(e.target.value)}
             />
           </Field>
-          <p className="mt-1 text-xs text-ink/60">Standard price {gp(scrollPrice(entry.spellLevel))}. Enter 0 if you found it.</p>
-          {!scrollValid && <Messages errors={['The scroll cost must be a number, 0 or more.']} />}
+          <p className="mt-1 text-xs text-ink/60">
+            {fromScroll
+              ? `Standard price ${gp(scrollPrice(entry.spellLevel))}. Enter 0 if you found it.`
+              : `Usually ${gp(copyFee(entry.spellLevel))}. Enter 0 if they let you copy for free.`}
+          </p>
+          {!priceValid && <Messages errors={[`The ${fromScroll ? 'scroll cost' : 'fee'} must be a number, 0 or more.`]} />}
           <Button
             className="mt-3 w-full"
-            disabled={!scrollValid || scrollGp.trim() === ''}
+            disabled={!priceValid || typed.trim() === ''}
             onClick={async () => {
-              await setScrollCost(entry.id, scrollCost)
+              await (fromScroll ? setScrollCost : setCopyFee)(entry.id, price)
               onClose()
             }}
           >

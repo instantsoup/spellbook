@@ -96,6 +96,8 @@ Store this as a data table in code, not as a formula.
   plus **3 + intMod** 1st-level spells of the player's choice. All free.
 - **On each new wizard level:** **2 free spells** of any level the wizard can cast at
   the new level.
+  - A specialist must take **at least one of the two from the specialty school** (PH p. 179);
+    a second pick from another school is blocked. Starting spells have no such rule.
   - Total free picks = `3 + intMod(at level 1) + 2 × (level − 1)`. Keep the level-1
     Int mod on the character record, because later Int increases don't change it.
   - Track each free pick against the level it came from ("gained at level 5"), so the
@@ -110,6 +112,10 @@ Store this as a data table in code, not as a formula.
     since copying uses it up. It starts at the DMG market price (25 gp × spell level ×
     the lowest caster level for that level; 12.5 gp for a 0-level spell) and can be
     changed, e.g. to 0 for a scroll found as loot, when adding or later from the book.
+  - **Another wizard's fee:** a spell copied from another wizard's book also records what they
+    charged. It starts at the usual **50 gp × spell level** (PH p. 179; nothing for a cantrip)
+    and can be changed, e.g. to 0 for a friendly trade, when adding or later from the book.
+    A Boccob's blessed book doesn't waive it.
 - **Spell levels above what the wizard can cast** can't be learned.
 
 ### 2.5 Preparing spells
@@ -270,6 +276,7 @@ interface KnownSpell {                 // an entry in the book
   freePickLevel?: number;              // which wizard level granted this free pick
   costGp: number;                      // 0 if free; default 100 × max(1, level)
   scrollCostGp?: number;               // scroll copied from (method "scroll" only)
+  copyFeeGp?: number;                  // the other wizard's fee (method "other-book" only)
   addedAt: number;
 }
 
@@ -303,8 +310,8 @@ enough pages left (checked in `canLearn`). Copying a spell from one of your own 
 another costs half (PH p. 179: "Replacing and Copying Spellbooks"), method `copy`. Free picks
 are per character, not per book. Prepare uses every book.
 
-**Total spent** = the sum of `costGp` (scribing) and `scrollCostGp` (the scroll copied
-from, if any) over the book's spells. It is calculated when shown, not stored. Other
+**Total spent** = the sum of `costGp` (scribing), `scrollCostGp` (the scroll copied
+from, if any) and `copyFeeGp` (the other wizard's fee, if any) over the book's spells. It is calculated when shown, not stored. Other
 expenses are not tracked.
 
 ---

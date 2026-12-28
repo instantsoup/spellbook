@@ -1,5 +1,5 @@
 import type { PreparedDayRecord } from '../data/db'
-import type { AcquisitionMethod } from '../rules'
+import type { AcquisitionMethod, KnownSpell } from '../rules'
 
 export const METHOD_LABEL: Record<AcquisitionMethod, string> = {
   'starting-cantrip': 'Starting cantrip',
@@ -13,6 +13,13 @@ export const METHOD_LABEL: Record<AcquisitionMethod, string> = {
 }
 
 export const gp = (n: number) => `${n.toLocaleString()} gp`
+
+/** "300 gp scribing + 375 gp scroll" (or fee), when an entry cost more than its scribing. */
+export function extraCost(k: KnownSpell): string | undefined {
+  if (k.scrollCostGp) return `${gp(k.costGp)} scribing + ${gp(k.scrollCostGp)} scroll`
+  if (k.copyFeeGp) return `${gp(k.costGp)} scribing + ${gp(k.copyFeeGp)} fee`
+  return undefined
+}
 
 /** Common community abbreviations for 3.5 books. */
 const BOOK_ABBR: Record<string, string> = {

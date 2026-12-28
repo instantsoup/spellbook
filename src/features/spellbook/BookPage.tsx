@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { gp, METHOD_LABEL } from '../../components/labels'
+import { extraCost, gp, METHOD_LABEL } from '../../components/labels'
 import { levelLabel, SCHOOL_STYLE } from '../../components/schools'
 import { SpellRow } from '../../components/SpellCard'
 import { Button, Card, Chip, inputClass, Loading, Page } from '../../components/ui'
@@ -171,7 +171,7 @@ export function BookPage({ character }: { character: CharacterRecord }) {
                         {METHOD_LABEL[k.method]}
                         {k.freePickLevel && k.method === 'levelup-free' ? ` (level ${k.freePickLevel})` : ''} ·{' '}
                         {entryCost(k) ? gp(entryCost(k)) : 'free'}
-                        {k.scrollCostGp ? ` (${gp(k.costGp)} scribing + ${gp(k.scrollCostGp)} scroll)` : ''}
+                        {extraCost(k) ? ` (${extraCost(k)})` : ''}
                       </span>
                       <button type="button" className="min-h-9 shrink-0 px-2 text-sm text-leather underline" onClick={() => setEditing(k)}>
                         Edit
