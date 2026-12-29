@@ -16,7 +16,7 @@ export interface LedgerSummary {
   byLevel: { spellLevel: number; count: number; gp: number }[]
 }
 
-const METHOD_ORDER: AcquisitionMethod[] = ['starting-cantrip', 'starting-free', 'levelup-free', 'scroll', 'other-book', 'research', 'copy', 'other']
+const METHOD_ORDER: AcquisitionMethod[] = ['starting-cantrip', 'starting-free', 'levelup-free', 'scroll', 'other-book', 'research', 'copy', 'found', 'other']
 
 export function ledgerSummary(known: KnownSpell[]): LedgerSummary {
   const sum = (ks: KnownSpell[]) => ks.reduce((n, k) => n + entryCost(k), 0)

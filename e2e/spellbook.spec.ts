@@ -278,6 +278,58 @@ test("spellbooks: add a Boccob's book, write and copy spells into it", async ({ 
   noErrors()
 })
 
+test('a found spellbook: its spells are free, even ones too high to learn', async ({ page }) => {
+  const noErrors = failOnErrors(page)
+  await createEvoker(page)
+  const search = page.getByPlaceholder('Search names and text')
+  const lib = page.getByRole('link', { name: 'Library' })
+  await lib.click()
+  await search.fill('Cone of Cold')
+  await expect(page.getByText('Not yet').first()).toBeVisible()
+
+  await page.getByRole('link', { name: 'Book' }).click()
+  await page.getByRole('button', { name: 'Manage books' }).click()
+  await page.getByPlaceholder('e.g. Travelling book').fill('Looted book')
+  await page.getByRole('checkbox', { name: /^Found spellbook \(/ }).check()
+  await expect(page.getByText(/Spellcraft DC 25/)).toBeVisible()
+  await page.getByRole('button', { name: 'Add book' }).click()
+  await expect(page.getByText('Looted book · found · 0 spells · 0/100 pages')).toBeVisible()
+
+  // 5th level is too high for this wizard: only the found book is offered, and only as already written
+  await lib.click()
+  await search.fill('Cone of Cold')
+  await page.getByRole('button', { name: 'Add Cone of Cold', exact: true }).click()
+  await expect(page.getByLabel('It was already in this book (free)')).toBeChecked()
+  await expect(page.getByLabel('From a scroll')).toHaveCount(0)
+  await expect(page.getByLabel('Which book').locator('option')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Add to book · free' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Cone of Cold added · free' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add Cone of Cold', exact: true })).toHaveCount(0)
+
+  // a spell that can be learned: the found book first, and other books still work as before
+  await search.fill('Fireball')
+  await page.getByRole('button', { name: 'Add Fireball', exact: true }).click()
+  await expect(page.getByLabel('It was already in this book (free)')).toBeChecked()
+  await page.getByLabel('Which book').selectOption({ label: 'Starting spellbook' })
+  await expect(page.getByLabel('It was already in this book (free)')).toHaveCount(0)
+  await expect(page.getByLabel('Free spell from leveling up')).toBeChecked()
+  await page.getByLabel('Which book').selectOption({ label: 'Looted book (found)' })
+  await page.getByRole('button', { name: 'Add to book · free' }).click()
+
+  await page.getByRole('link', { name: 'Book' }).click()
+  await expect(page.getByText('Looted book · found · 2 spells · 8/100 pages')).toBeVisible()
+  await expect(page.locator('header')).toContainText('0 gp spent')
+  // the level-up picks are untouched
+  await lib.click()
+  await expect(page.getByText(/free spells? to choose/)).toBeVisible()
+  // and the one that can be cast can be prepared
+  await page.getByRole('link', { name: 'Prepare' }).click()
+  await page.locator('section', { has: page.getByRole('heading', { name: '3rd level', exact: true }) }).locator('li button').first().click()
+  await expect(page.getByRole('button', { name: 'Prepare Fireball', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Prepare Cone of Cold', exact: true })).toHaveCount(0)
+  noErrors()
+})
+
 test('cleric: domains, prepare from the whole list, swap for a cure spell', async ({ page }) => {
   const noErrors = failOnErrors(page)
   await page.goto('./')

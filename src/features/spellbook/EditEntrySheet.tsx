@@ -115,7 +115,7 @@ export function EditEntrySheet({
         variant="ghost"
         className="mt-2 w-full text-rubric"
         onClick={async () => {
-          const msg = free ? ' The free pick becomes available again.' : ` Its ${gp(entryCost(entry))} will no longer count toward gold spent.`
+          const msg = entry.method === 'found' ? '' : free ? ' The free pick becomes available again.' : ` Its ${gp(entryCost(entry))} will no longer count toward gold spent.`
           if (!confirm(`Remove ${name} from ${bookName ?? 'your book'}?${msg}`)) return
           await forgetSpell(entry.id)
           onClose()

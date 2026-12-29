@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { Sheet } from '../../components/Sheet'
 import { Button, Field, inputClass, Messages } from '../../components/ui'
-import { addBook, deleteBook, updateBook } from '../../data/characters'
+import { addBook, deleteBook, updateBook, type BookKind } from '../../data/characters'
 import type { BookRecord, KnownSpellRecord } from '../../data/db'
 import { bookCapacity, pagesUsed } from '../../rules'
 
 
 /**
  * Add a spellbook (first, so typing a name can't rename an existing book), then the
- * existing books: rename only through an explicit Rename button, Boccob's, delete.
+ * existing books: rename only through an explicit Rename button, the book's kind, delete.
  */
 export function BooksSheet({
   characterId,
@@ -25,11 +25,12 @@ export function BooksSheet({
 }) {
   const [name, setName] = useState('')
   const [boccobs, setBoccobs] = useState(false)
+  const [found, setFound] = useState(false)
   const [errors, setErrors] = useState<string[]>([])
   const [listErrors, setListErrors] = useState<string[]>([])
 
   const add = async () => {
-    const r = await addBook(characterId, name, boccobs)
+    const r = await addBook(characterId, name, { boccobs, found })
     if (!r.ok) return setErrors([r.error ?? 'Something went wrong.'])
     onAdded(r.book!)
   }
@@ -51,6 +52,15 @@ export function BooksSheet({
           <input type="checkbox" className="size-5 accent-[var(--color-leather)]" checked={boccobs} onChange={(e) => setBoccobs(e.target.checked)} />
           Boccob&apos;s blessed book (1000 pages, no cost to write spells in)
         </label>
+        <label className="flex min-h-11 items-center gap-3 text-sm">
+          <input type="checkbox" className="size-5 accent-[var(--color-leather)]" checked={found} onChange={(e) => setFound(e.target.checked)} />
+          Found spellbook (the spells already in it are free, at any level)
+        </label>
+        {found && (
+          <p className="text-xs text-ink/60">
+            To use it as your own, master it first: Spellcraft DC 25 + its highest spell level, one week plus a day per spell (Complete Arcane p. 140).
+          </p>
+        )}
         <Messages errors={errors} />
         <Button type="submit" className="mt-3 w-full">
           Add book
@@ -72,7 +82,7 @@ export function BooksSheet({
               setListErrors(r.ok ? [] : [r.error ?? 'Something went wrong.'])
               return r.ok
             }}
-            onBoccobs={(v) => void updateBook(b.id, { boccobs: v })}
+            onKind={(kind) => void updateBook(b.id, kind)}
             onDelete={async () => {
               const r = await deleteBook(b.id)
               setListErrors(r.ok ? [] : [r.error ?? 'Something went wrong.'])
@@ -90,7 +100,7 @@ function BookRow({
   pages,
   canDelete,
   onRename,
-  onBoccobs,
+  onKind,
   onDelete,
 }: {
   book: BookRecord
@@ -98,7 +108,7 @@ function BookRow({
   pages: number
   canDelete: boolean
   onRename: (name: string) => Promise<boolean>
-  onBoccobs: (v: boolean) => void
+  onKind: (kind: BookKind) => void
   onDelete: () => void
 }) {
   const [renaming, setRenaming] = useState(false)
@@ -144,10 +154,16 @@ function BookRow({
         </div>
       )}
       <div className="flex items-center justify-between gap-2">
-        <label className="flex min-h-11 items-center gap-3 text-sm">
-          <input type="checkbox" className="size-5 accent-[var(--color-leather)]" checked={!!book.boccobs} onChange={(e) => onBoccobs(e.target.checked)} />
-          Boccob&apos;s blessed book
-        </label>
+        <div>
+          <label className="flex min-h-11 items-center gap-3 text-sm">
+            <input type="checkbox" className="size-5 accent-[var(--color-leather)]" checked={!!book.boccobs} onChange={(e) => onKind({ boccobs: e.target.checked })} />
+            Boccob&apos;s blessed book
+          </label>
+          <label className="flex min-h-11 items-center gap-3 text-sm">
+            <input type="checkbox" className="size-5 accent-[var(--color-leather)]" checked={!!book.found} onChange={(e) => onKind({ found: e.target.checked })} />
+            Found spellbook
+          </label>
+        </div>
         {canDelete && (
           <Button
             variant="ghost"

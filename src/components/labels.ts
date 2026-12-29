@@ -9,6 +9,7 @@ export const METHOD_LABEL: Record<AcquisitionMethod, string> = {
   'other-book': "From another wizard's book",
   research: 'Researched',
   copy: 'Copied from your other book',
+  found: 'In a found book',
   other: 'Other',
 }
 

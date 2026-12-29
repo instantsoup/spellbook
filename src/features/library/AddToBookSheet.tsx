@@ -7,9 +7,9 @@ import type { CharacterRecord, KnownSpellRecord } from '../../data/db'
 import { useBooks } from '../../data/hooks'
 import { loadSelectedBook, pickBook } from '../../data/selectedBook'
 import type { Spell } from '../../data/spell-schema'
-import { canLearn, copyFee, freePickStatus, learnCost, scrollPrice, type AcquisitionMethod, type LearnRequest, type SchoolOf } from '../../rules'
+import { canLearn, casterLevel, copyFee, freePickStatus, learnCost, maxSpellLevel, scrollPrice, type AcquisitionMethod, type LearnRequest, type SchoolOf } from '../../rules'
 
-type Choice = 'free' | Extract<AcquisitionMethod, 'scroll' | 'other-book' | 'copy'>
+type Choice = 'free' | Extract<AcquisitionMethod, 'scroll' | 'other-book' | 'copy' | 'found'>
 
 const PAID: { value: Choice; label: string }[] = [
   { value: 'scroll', label: 'From a scroll' },
@@ -45,11 +45,15 @@ export function AddToBookSheet({
   const usable = freeOptions.find((s) => !s.onlySchool || s.onlySchool === spell.school)
   const books = useBooks(character.id) ?? []
   // Default to the book open on the Book page, but never one that already has this spell.
-  const freeBooks = books.filter((b) => !known.some((k) => k.spellId === spell.id && k.bookId === b.id))
+  // A spell too high to learn yet can only be one that came in a found book.
+  const tooHigh = spell.level > maxSpellLevel(casterLevel(character))
+  const freeBooks = books.filter((b) => (!tooHigh || b.found) && !known.some((k) => k.spellId === spell.id && k.bookId === b.id))
   const [bookId, setBookId] = useState<string>()
   const book = pickBook(freeBooks, bookId ?? loadSelectedBook(character.id))
   const inOtherBook = known.some((k) => k.spellId === spell.id)
-  const [choice, setChoice] = useState<Choice>(canUseFree && usable ? 'free' : 'scroll')
+  // Until the player picks, a found book's spells are taken to be the ones it came with.
+  const [picked, setChoice] = useState<Choice>()
+  const choice: Choice = picked ?? (book?.found ? 'found' : canUseFree && usable ? 'free' : 'scroll')
   const [freeLevel, setFreeLevel] = useState((usable ?? freeOptions[0])?.grantedAt)
   // What the scroll or the other wizard's fee cost, as typed. Each starts at the usual price;
   // 0 for a scroll found as loot or a friendly trade.
@@ -91,11 +95,16 @@ export function AddToBookSheet({
       {books.length > 1 && (
         <div className="mb-4">
           <Field label="Which book">
-            <select className={inputClass} value={book?.id} onChange={(e) => setBookId(e.target.value)}>
+            <select className={inputClass} value={book?.id} onChange={(e) => {
+                setBookId(e.target.value)
+                if (freeBooks.find((b) => b.id === e.target.value)?.found !== book?.found) setChoice(undefined)
+              }}
+            >
               {freeBooks.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
                   {b.boccobs ? " (Boccob's: no scribing cost)" : ''}
+                  {b.found ? ' (found)' : ''}
                 </option>
               ))}
             </select>
@@ -104,7 +113,8 @@ export function AddToBookSheet({
       )}
       <fieldset className="mb-4 space-y-2">
         <legend className="mb-2 text-sm font-semibold text-ink/80">How did you learn it?</legend>
-        {inOtherBook && <Option checked={choice === 'copy'} onSelect={() => setChoice('copy')} label="Copy from your other book (half cost)" />}
+        {book?.found && <Option checked={choice === 'found'} onSelect={() => setChoice('found')} label="It was already in this book (free)" />}
+        {!tooHigh && inOtherBook && <Option checked={choice === 'copy'} onSelect={() => setChoice('copy')} label="Copy from your other book (half cost)" />}
         {canUseFree && (
           <Option checked={choice === 'free'} onSelect={() => setChoice('free')} label={`Free spell from leveling up${usable ? '' : ` (${character.specialty} only)`}`}>
             {choice === 'free' && (
@@ -123,12 +133,12 @@ export function AddToBookSheet({
             )}
           </Option>
         )}
-        {PAID.map((p) => (
+        {!tooHigh && PAID.map((p) => (
           <Option key={p.value} checked={choice === p.value} onSelect={() => setChoice(p.value)} label={p.label} />
         ))}
       </fieldset>
 
-      {choice !== 'free' && (
+      {choice !== 'free' && choice !== 'found' && (
         <p className="mb-4 text-sm">
           <span className="font-semibold text-ink/80">Scribing cost: </span>
           <span className="font-display text-lg text-leather">{cost.toLocaleString()} gp</span>
@@ -164,7 +174,7 @@ export function AddToBookSheet({
       <div className="mt-4 space-y-3">
         <Messages errors={[...result.errors, ...priceErrors, ...saveErrors]} warnings={result.warnings} />
         <Button className="w-full" disabled={!result.ok || priceErrors.length > 0 || busy} onClick={add}>
-          Add to book{choice === 'free' ? ' · free' : ` · ${total.toLocaleString()} gp`}
+          Add to book{choice === 'free' || choice === 'found' ? ' · free' : ` · ${total.toLocaleString()} gp`}
         </Button>
       </div>
     </Sheet>

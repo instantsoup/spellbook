@@ -36,6 +36,8 @@ export interface BookRecord {
   name: string
   /** A Boccob's blessed book: 1000 pages, and writing spells in it costs nothing (DMG). */
   boccobs?: boolean
+  /** Another wizard's book, found and mastered: the spells already in it are free, at any level. */
+  found?: boolean
   createdAt: number
 }
 

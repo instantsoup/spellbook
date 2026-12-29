@@ -103,6 +103,7 @@ export function LibraryPage({ character }: { character?: CharacterRecord }) {
   }
   const castable = character ? maxSpellLevel(casterLevel(character)) : 9
   const picks = character && learns ? freePickStatus(character, known, schoolOf).filter((s) => s.remaining > 0) : []
+  const foundBooks = books?.filter((b) => b.found).length ?? 0
   const freeLeft = picks.reduce((n, s) => n + s.remaining, 0)
   // Group picks by the highest spell level they can take, and by school when one is owed.
   const groups = new Map<string, { max: number; school?: School; count: number }>()
@@ -284,8 +285,10 @@ export function LibraryPage({ character }: { character?: CharacterRecord }) {
         {results.slice(0, limit).map((s) => {
           // ✓ once it is in every book; with several books, + stays until it is in all of them.
           const bookCount = known?.filter((k) => k.spellId === s.id).length ?? 0
-          const inBook = knownIds.has(s.id) && bookCount >= Math.max(1, books?.length ?? 1)
+          // A spell too high to learn can still be written in a found book.
           const tooHigh = s.level > castable
+          const canHold = tooHigh ? foundBooks : (books?.length ?? 1)
+          const inBook = knownIds.has(s.id) && bookCount >= Math.max(1, canHold)
           if (!character || !learns) {
             return (
               <SpellRow
@@ -310,7 +313,7 @@ export function LibraryPage({ character }: { character?: CharacterRecord }) {
               aside={
                 inBook ? (
                   <span className="w-11 text-center text-xs font-semibold text-leather">✓<br />Book</span>
-                ) : tooHigh ? (
+                ) : tooHigh && !foundBooks ? (
                   <span className="w-11 text-center text-[11px] leading-tight text-ink/60">Not yet</span>
                 ) : (
                   <button

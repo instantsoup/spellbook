@@ -7,6 +7,11 @@ export interface Spellbook {
   id: string
   /** A Boccob's blessed book: 1000 pages, and writing in it costs nothing (DMG). */
   boccobs?: boolean
+  /**
+   * Another wizard's book, found and mastered (Complete Arcane p. 140): used as your own, and
+   * the spells already in it cost nothing and can be any level.
+   */
+  found?: boolean
 }
 
 /** 100 gp per spell level (cantrips count as 1st). */

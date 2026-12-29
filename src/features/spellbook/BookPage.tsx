@@ -102,7 +102,8 @@ export function BookPage({ character }: { character: CharacterRecord }) {
         </div>
         <p className={`text-xs ${pages > capacity ? 'text-rubric' : 'text-ink/60'}`}>
           {book.name}
-          {book.boccobs ? " · Boccob's blessed book" : ''} · {inBook.length} spell{inBook.length === 1 ? '' : 's'} · {pages}/{capacity} pages
+          {book.boccobs ? " · Boccob's blessed book" : ''}
+          {book.found ? ' · found' : ''} · {inBook.length} spell{inBook.length === 1 ? '' : 's'} · {pages}/{capacity} pages
           {pages > capacity ? ' (over the limit)' : ''}
         </p>
       </div>

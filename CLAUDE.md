@@ -84,6 +84,10 @@ decisions that matter most.
   level, 1 for a cantrip); a Boccob's blessed book has 1000 and costs nothing to write in.
   Copying your own spell to another book costs half. A spell that doesn't fit is blocked.
   Free picks are per character, not per book.
+- Found spellbooks (`found` on the book): another wizard's book, mastered (Complete Arcane p. 140), so
+  it's used as your own. The spells it came with (method `found`) are free and can be any level;
+  anything written in it later follows the normal rules, and a spell above the castable level can't
+  be copied out of it.
 - Scrolls: copying from a scroll records the scroll's price too (default DMG market price).
 - Another wizard's book: copying records their fee too (default 50 gp × spell level, PH p. 179),
   on top of the scribing cost.

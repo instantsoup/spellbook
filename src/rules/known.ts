@@ -107,6 +107,7 @@ export function canLearn(c: Character, spell: Spell, known: KnownSpell[], req: L
   }
 
   const castable = maxSpellLevel(casterLevel(c))
+  const tooHigh = `${spell.name} is level ${spell.level}; you can only learn spells up to level ${castable}.`
   switch (req.method) {
     case 'starting-cantrip':
       if (spell.level !== 0) errors.push('Only 0-level spells can be starting cantrips.')
@@ -135,11 +136,17 @@ export function canLearn(c: Character, spell: Spell, known: KnownSpell[], req: L
       if (spell.level === 0) warnings.push('Cantrips are already in your book for free.')
       break
     }
+    case 'found':
+      // The spell is in the book whether or not it can be cast yet, so there is no level limit.
+      if (!req.book?.found) errors.push('Only a found spellbook comes with spells already in it.')
+      break
     case 'copy':
       if (!known.some((k) => k.spellId === spell.id && !inThisBook(k))) errors.push(`${spell.name} isn't in another of your books to copy from.`)
+      // A found book can hold spells that are still too high to learn.
+      if (spell.level > castable) errors.push(tooHigh)
       break
     default:
-      if (spell.level > castable) errors.push(`${spell.name} is level ${spell.level}; you can only learn spells up to level ${castable}.`)
+      if (spell.level > castable) errors.push(tooHigh)
   }
 
   if (!meetsCastingMinimum(c, spell.level)) {

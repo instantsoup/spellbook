@@ -72,8 +72,10 @@ export type AcquisitionMethod =
   | 'other'
   /** Copied from another of the wizard's own spellbooks (half cost, PH p. 179). */
   | 'copy'
+  /** Already written in a found spellbook (`found` books only): nothing to copy, nothing to pay. */
+  | 'found'
 
-export const FREE_METHODS: readonly AcquisitionMethod[] = ['starting-cantrip', 'starting-free', 'levelup-free']
+export const FREE_METHODS: readonly AcquisitionMethod[] = ['starting-cantrip', 'starting-free', 'levelup-free', 'found']
 
 /** A spell in the wizard's book (repertoire). */
 export interface KnownSpell {

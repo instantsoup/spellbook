@@ -22,7 +22,7 @@ export function LedgerPage({ character }: { character: CharacterRecord }) {
   const several = books.length > 1
   const byBook = books.map((b) => {
     const ks = known.filter((k) => k.bookId === b.id)
-    return { id: b.id, name: b.name, boccobs: b.boccobs, count: ks.length, gp: ks.reduce((n, k) => n + entryCost(k), 0) }
+    return { id: b.id, name: b.name, boccobs: b.boccobs, found: b.found, count: ks.length, gp: ks.reduce((n, k) => n + entryCost(k), 0) }
   })
   const rows = known
     .filter((k) => entryCost(k) > 0)
@@ -97,6 +97,7 @@ export function LedgerPage({ character }: { character: CharacterRecord }) {
                         <td className="py-0.5">
                           {b.name}
                           {b.boccobs ? <span className="text-ink/60"> · Boccob&apos;s</span> : null}
+                          {b.found ? <span className="text-ink/60"> · found</span> : null}
                         </td>
                         <td className="text-right text-ink/60">{b.count}</td>
                         <td className="w-28 text-right">{b.gp ? gp(b.gp) : 'free'}</td>

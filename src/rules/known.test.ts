@@ -72,6 +72,21 @@ describe('canLearn', () => {
     expect(r.ok).toBe(false)
     expect(r.errors[0]).toMatch(/up to level 3/)
   })
+  it('a found book comes with spells of any level, free; other books do not', () => {
+    const found = { id: 'loot', found: true }
+    expect(canLearn(evoker5, S.coneOfCold, [], { method: 'found', book: found }).ok).toBe(true)
+    expect(makeKnownSpell(S.coneOfCold, { method: 'found', book: found })).toMatchObject({ bookId: 'loot', method: 'found', costGp: 0 })
+    expect(canLearn(evoker5, S.fireball, [], { method: 'found', book: { id: 'b' } }).errors).toEqual(['Only a found spellbook comes with spells already in it.'])
+    expect(canLearn(evoker5, S.fireball, [], { method: 'found' }).ok).toBe(false)
+    // Writing something new in it is ordinary scribing.
+    expect(canLearn(evoker5, S.coneOfCold, [], { method: 'scroll', book: found }).ok).toBe(false)
+    expect(makeKnownSpell(S.fireball, { method: 'scroll', book: found }).costGp).toBe(300)
+  })
+  it('copies out of a found book like any of your own, but only spells you can learn', () => {
+    const known = [k('fireball', 3, { bookId: 'loot', method: 'found' }), k('cone-of-cold', 5, { bookId: 'loot', method: 'found' })]
+    expect(canLearn(evoker5, S.fireball, known, { method: 'copy', book: { id: 'b' } }).ok).toBe(true)
+    expect(canLearn(evoker5, S.coneOfCold, known, { method: 'copy', book: { id: 'b' } }).errors[0]).toMatch(/up to level 3/)
+  })
   it('starting free picks must be 1st level', () => {
     expect(canLearn(generalist1, S.magicMissile, [], { method: 'starting-free' }).ok).toBe(true)
     expect(canLearn(generalist1, S.scorchingRay, [], { method: 'starting-free' }).ok).toBe(false)

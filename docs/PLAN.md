@@ -267,7 +267,7 @@ interface Character {
 
 type AcquisitionMethod =
   | "starting-cantrip" | "starting-free" | "levelup-free"
-  | "scroll" | "other-book" | "research" | "other";
+  | "scroll" | "other-book" | "research" | "copy" | "found" | "other";
 
 interface KnownSpell {                 // an entry in the book
   id: string; characterId: string; spellId: string;
@@ -309,6 +309,11 @@ and writing spells in it costs nothing (DMG). A spell can't be written into a bo
 enough pages left (checked in `canLearn`). Copying a spell from one of your own books into
 another costs half (PH p. 179: "Replacing and Copying Spellbooks"), method `copy`. Free picks
 are per character, not per book. Prepare uses every book.
+
+A **found** book (`found`) is another wizard's, mastered with a Spellcraft check (DC 25 + its
+highest spell level, one week plus a day per spell) and then used "as his own" (Complete Arcane
+p. 140). The spells it came with use method `found`: free, at any level, since they are in the
+book whether or not they can be cast yet. Anything written in it later follows the normal rules.
 
 **Total spent** = the sum of `costGp` (scribing), `scrollCostGp` (the scroll copied
 from, if any) and `copyFeeGp` (the other wizard's fee, if any) over the book's spells. It is calculated when shown, not stored. Other

@@ -41,19 +41,22 @@ export async function ensureBooks(characterId: string, d: SpellbookDB = db): Pro
   return d.transaction('rw', d.books, d.knownSpells, () => repairBooks(d.books, d.knownSpells, characterId))
 }
 
+/** A book can be a Boccob's blessed book, a found one, both or neither. */
+export type BookKind = Pick<BookRecord, 'boccobs' | 'found'>
+
 /** Adds a spellbook. Names must differ so books can be told apart. */
-export async function addBook(characterId: string, name: string, boccobs: boolean, d: SpellbookDB = db): Promise<{ ok: boolean; error?: string; book?: BookRecord }> {
+export async function addBook(characterId: string, name: string, kind: BookKind = {}, d: SpellbookDB = db): Promise<{ ok: boolean; error?: string; book?: BookRecord }> {
   const clean = name.trim()
   if (!clean) return { ok: false, error: 'Give the book a name.' }
   const books = await booksFor(characterId, d)
   if (books.some((b) => b.name.toLowerCase() === clean.toLowerCase())) return { ok: false, error: `You already have a book called "${clean}".` }
-  const book: BookRecord = { id: newId(), characterId, name: clean, ...(boccobs ? { boccobs: true } : {}), createdAt: Date.now() }
+  const book: BookRecord = { id: newId(), characterId, name: clean, ...(kind.boccobs ? { boccobs: true } : {}), ...(kind.found ? { found: true } : {}), createdAt: Date.now() }
   await d.books.add(book)
   return { ok: true, book }
 }
 
-/** Renames a book or changes whether it is a Boccob's blessed book (costs already paid stay). */
-export async function updateBook(id: string, changes: { name?: string; boccobs?: boolean }, d: SpellbookDB = db): Promise<{ ok: boolean; error?: string }> {
+/** Renames a book or changes its kind (costs already paid stay). */
+export async function updateBook(id: string, changes: { name?: string } & BookKind, d: SpellbookDB = db): Promise<{ ok: boolean; error?: string }> {
   const book = await d.books.get(id)
   if (!book) return { ok: false, error: 'That book no longer exists.' }
   const patch: Partial<BookRecord> = {}
@@ -65,6 +68,7 @@ export async function updateBook(id: string, changes: { name?: string; boccobs?:
     patch.name = clean
   }
   if (changes.boccobs !== undefined) patch.boccobs = changes.boccobs
+  if (changes.found !== undefined) patch.found = changes.found
   await d.books.update(id, patch)
   return { ok: true }
 }
